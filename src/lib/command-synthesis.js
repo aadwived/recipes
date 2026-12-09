@@ -744,6 +744,13 @@ function matchesConstraint(profile, constraint) {
  * check VRAM.
  */
 export function isPrecisionCompatible(profile, variant) {
+  // A profile's own `precisions` allowlist names what its backend serves (the
+  // EPYC zentorch backend: no FP8, no AWQ/GPTQ). It applies to every variant,
+  // including one with a `precision_hardware` override.
+  if (Array.isArray(profile?.precisions) && profile.precisions.length > 0
+      && !profile.precisions.includes(variant?.precision)) {
+    return false;
+  }
   const constraint = precisionHardwareConstraint(variant);
   return matchesConstraint(profile, constraint);
 }
@@ -1200,7 +1207,7 @@ export function pickDefaultHardware(hwProfiles, variant, recipe) {
   const declared = recipe?.meta?.hardware || {};
   const compatible = Object.entries(hwProfiles).filter(
     ([id, p]) =>
-      matchesConstraint(p, constraint)
+      isPrecisionCompatible(p, variant)
       && isHardwareSupported(recipe, id)
       && isVariantHardwareSupported(variant, id, p)
       && (!p.restricted || id in declared)

@@ -340,3 +340,45 @@ test("multi-node DP reads local aliases and never derives NaN from an invalid lo
     });
   }
 });
+
+test("EPYC profiles serve only the precisions zentorch runs; FP16 is Venice-only", () => {
+  const variant = (precision) => ({ precision, vram_minimum_gb: 20 });
+  const runs = (id, precision) => variantRunsOnHardware(profiles[id], variant(precision), id);
+  for (const id of ["turin", "venice"]) {
+    for (const precision of ["bf16", "int8", "int4"]) assert.equal(runs(id, precision), true, `${id} ${precision}`);
+    for (const precision of ["fp8", "awq", "gptq", "mxfp4", "nvfp4"]) assert.equal(runs(id, precision), false, `${id} ${precision}`);
+  }
+  assert.equal(runs("venice", "fp16"), true);
+  assert.equal(runs("turin", "fp16"), false);
+});
+
+test("the EPYC precision allowlist leaves every other profile alone", () => {
+  for (const id of ["h200", "mi355x", "xeon6"]) {
+    for (const precision of ["bf16", "fp8", "int4", "awq", "fp16"]) {
+      assert.equal(isPrecisionCompatible(profiles[id], { precision }), true, `${id} ${precision}`);
+    }
+  }
+});
+
+test("a variant's precision_hardware cannot override a profile's precisions allowlist", () => {
+  const widened = { precision: "fp8", precision_hardware: { brand: "AMD EPYC" }, vram_minimum_gb: 20 };
+  assert.equal(isPrecisionCompatible(profiles.turin, widened), false);
+});
+
+test("an FP8 variant is not offered on EPYC, so its default hardware stays an NVIDIA/AMD GPU", () => {
+  const recipe = {
+    meta: { hardware: { turin: "verified", venice: "verified" } },
+    model: { model_id: "org/model", base_args: [], base_env: {} },
+    variants: {
+      default: { precision: "bf16", vram_minimum_gb: 20 },
+      fp8: { precision: "fp8", vram_minimum_gb: 10 },
+    },
+    compatible_strategies: ["single_node_tp"],
+  };
+  for (const id of ["turin", "venice"]) {
+    assert.equal(variantRunsOnHardware(profiles[id], recipe.variants.default, id), true);
+    assert.equal(variantRunsOnHardware(profiles[id], recipe.variants.fp8, id), false);
+  }
+  const picked = pickDefaultHardware(profiles, recipe.variants.fp8, recipe);
+  assert.ok(picked && !["turin", "venice"].includes(picked), `picked ${picked}`);
+});

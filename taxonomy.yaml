@@ -427,6 +427,9 @@ hardware_profiles:
   # (`gpu_count > 0` guards in CommandBuilder.jsx).
   # `scalable: false` keeps EPYC single-node: no multi-node zentorch run has been
   # validated, so the multi-node and Mooncake paths stay off.
+  # `precisions` is what zentorch serves: BF16, INT8 (W8A8) and INT4 (W4A16 /
+  # W4A8), plus FP16 on Venice. Anything else (FP8, AWQ, GPTQ, ...) is hidden on
+  # these profiles, so a recipe's FP8 variant never renders an EPYC command.
   turin:
     brand: "AMD EPYC"
     generation: cpu
@@ -437,6 +440,7 @@ hardware_profiles:
     multi_node: false
     scalable: false
     restricted: true
+    precisions: [bf16, int8, int4]
     install:
       pip:
         command: |-
@@ -460,6 +464,7 @@ hardware_profiles:
     multi_node: false
     scalable: false
     restricted: true
+    precisions: [bf16, fp16, int8, int4]
     install:
       pip:
         command: |-
